@@ -1,0 +1,432 @@
+﻿(() => {
+  'use strict';
+
+  const $ = (id) => document.getElementById(id);
+  const escena = $('escena');
+  const pista = $('pista');
+  const vacio = $('vacio');
+  const cuenta = $('cuenta');
+  const filtro = $('filtro');
+  const reducir = matchMedia('(prefers-reduced-motion: reduce)');
+
+  /* ---------------- Datos ---------------- */
+  const CLAVE_TENGO = 'herbario.tengo';
+  let marcas = {};
+  try { marcas = JSON.parse(localStorage.getItem(CLAVE_TENGO)) || {}; } catch (e) { marcas = {}; }
+  const guardarMarcas = () => localStorage.setItem(CLAVE_TENGO, JSON.stringify(marcas));
+
+  // Plantas añadidas desde la web: IndexedDB (aguanta fotos; localStorage se queda corto).
+  const bd = new Promise((ok, mal) => {
+    const pet = indexedDB.open('herbario', 1);
+    pet.onupgradeneeded = () => pet.result.createObjectStore('nuevas', { keyPath: 'id' });
+    pet.onsuccess = () => ok(pet.result);
+    pet.onerror = () => mal(pet.error);
+  });
+  const almacen = (modo) => bd.then((b) => b.transaction('nuevas', modo).objectStore('nuevas'));
+  const promesa = (pet) => new Promise((ok, mal) => { pet.onsuccess = () => ok(pet.result); pet.onerror = () => mal(pet.error); });
+  const leerNuevas = () => almacen('readonly').then((s) => promesa(s.getAll())).catch(() => []);
+  const guardarNueva = (p) => almacen('readwrite').then((s) => promesa(s.put(p)));
+  const borrarNueva = (id) => almacen('readwrite').then((s) => promesa(s.delete(id)));
+
+  let nuevas = [];
+  const todas = () => [...nuevas.slice().sort((a, b) => b.creada - a.creada), ...PLANTAS];
+  const laTengo = (p) => (p.id in marcas ? marcas[p.id] : !!p.tengo);
+
+  /* ---------------- Carrusel ---------------- */
+  let modo = 'todas';
+  let lista = [];
+  let fichas = [];
+  let pos = 0;               // posición continua: índice de la ficha que queda en el centro
+  let lado = 200, hueco = 90, paso = 26, ancho = 0, alto = 0;
+  const ANGULO = 64;         // giro de las fichas apiladas
+  const VISIBLES = 16;       // fichas pintadas a cada lado
+  let abierta = -1;
+
+  function medir() {
+    ancho = innerWidth; alto = innerHeight;
+    lado = Math.round(Math.min(alto * 0.56, ancho * 0.30));
+    hueco = lado * 0.36;
+    paso = lado * 0.135;
+    pista.style.setProperty('--lado', lado + 'px');
+    escena.style.perspective = Math.round(Math.max(1100, ancho * 1.6)) + 'px';
+  }
+
+  function crearFicha(p) {
+    const f = document.createElement('div');
+    f.className = 'ficha';
+    if (p.foto) {
+      const img = document.createElement('img');
+      img.src = p.foto;
+      img.alt = p.comun || p.cientifico;
+      img.decoding = 'async';
+      img.draggable = false;
+      f.append(img);
+    } else {
+      f.classList.add('sin-foto');
+      f.innerHTML = '<span></span>';
+      f.firstChild.textContent = p.comun || p.cientifico;
+    }
+    return f;
+  }
+
+  function construir(mantener) {
+    const antes = lista[Math.round(pos)];
+    const base = todas();
+    lista = base.filter((p) => modo === 'todas' || (modo === 'tengo') === laTengo(p));
+    pista.replaceChildren();
+    fichas = lista.map((p) => { const f = crearFicha(p); pista.append(f); return f; });
+    const i = mantener && antes ? lista.indexOf(antes) : -1;
+    pos = i >= 0 ? i : Math.floor((lista.length - 1) / 2);
+    vacio.hidden = lista.length > 0;
+    vacio.textContent = modo === 'tengo' ? 'Todavía no has marcado ninguna como tuya.' : '¡Las tienes todas!';
+    const tengo = base.filter(laTengo).length;
+    cuenta.textContent = `${tengo} de ${base.length} recogidas`;
+    colocar();
+  }
+
+  function colocar() {
+    for (let i = 0; i < fichas.length; i++) {
+      const f = fichas[i];
+      if (i === abierta) continue;
+      const d = i - pos, ad = Math.abs(d);
+      if (ad > VISIBLES) { f.style.visibility = 'hidden'; continue; }
+      f.style.visibility = '';
+      const s = Math.sign(d) || 1;
+      const t = Math.min(ad, 1);
+      const e = 1 - (1 - t) * (1 - t);
+      const u = Math.max(0, ad - 1);
+      // Las primeras fichas junto al centro se abren más; las del fondo se apilan apretadas.
+      const x = s * (hueco * e + paso * (u + 2.2 * (1 - Math.exp(-u / 1.4))));
+      const angulo = ANGULO - 14 * Math.exp(-u / 1.6);
+      const giro = s * (angulo + (1 - e) * (88 - angulo));
+      const z = -u * 4 - (1 - e) * 30;
+      f.style.transform = `translate3d(${x.toFixed(2)}px,0,${z.toFixed(2)}px) rotateY(${giro.toFixed(2)}deg)`;
+      f.style.zIndex = String(1000 - Math.round(ad * 10));
+      f.style.setProperty('--sombra', (0.06 + (1 - e) * 0.12 + Math.min(ad, 12) * 0.012).toFixed(3));
+    }
+  }
+
+  /* Movimiento: arrastre con inercia y parada en una ficha */
+  let anim = 0;
+  function irA(destino, duracion) {
+    cancelAnimationFrame(anim);
+    destino = Math.max(0, Math.min(lista.length - 1, destino));
+    const desde = pos, dist = destino - desde;
+    if (!dist) return;
+    const dur = reducir.matches ? 1 : (duracion || Math.min(900, 260 + Math.abs(dist) * 70));
+    const t0 = performance.now();
+    const paso_ = (ahora) => {
+      const k = Math.min(1, (ahora - t0) / dur);
+      const e = 1 - Math.pow(1 - k, 4);
+      pos = desde + dist * e;
+      colocar();
+      if (k < 1) anim = requestAnimationFrame(paso_);
+    };
+    anim = requestAnimationFrame(paso_);
+  }
+
+  let toque = null;
+  const pxPorFicha = () => paso * 1.5;
+
+  escena.addEventListener('pointerdown', (ev) => {
+    if (abierta >= 0 || ev.button > 0) return;
+    cancelAnimationFrame(anim);
+    toque = { x: ev.clientX, y: ev.clientY, pos0: pos, movido: false, muestras: [[ev.timeStamp, ev.clientX]], id: ev.pointerId };
+    escena.setPointerCapture(ev.pointerId);
+  });
+  escena.addEventListener('pointermove', (ev) => {
+    if (!toque || ev.pointerId !== toque.id) return;
+    const dx = ev.clientX - toque.x;
+    if (!toque.movido && Math.abs(dx) < 6) return;
+    if (!toque.movido) { toque.movido = true; escena.classList.add('arrastrando'); }
+    let p = toque.pos0 - dx / pxPorFicha();
+    const max = lista.length - 1;
+    if (p < 0) p = -Math.pow(-p, 0.7) * 0.6;           // tope elástico
+    if (p > max) p = max + Math.pow(p - max, 0.7) * 0.6;
+    pos = p;
+    colocar();
+    toque.muestras.push([ev.timeStamp, ev.clientX]);
+    if (toque.muestras.length > 6) toque.muestras.shift();
+  });
+  const soltar = (ev) => {
+    if (!toque || ev.pointerId !== toque.id) return;
+    escena.classList.remove('arrastrando');
+    const t = toque; toque = null;
+    if (!t.movido) {
+      const el = document.elementFromPoint(ev.clientX, ev.clientY);
+      const f = el && el.closest('.ficha');
+      if (f) abrir(fichas.indexOf(f));
+      return;
+    }
+    const [ta, xa] = t.muestras[0], [tb, xb] = t.muestras[t.muestras.length - 1];
+    const v = tb > ta ? Math.max(-3, Math.min(3, (xb - xa) / (tb - ta))) : 0;   // px/ms, con tope
+    const final = pos - Math.max(-10, Math.min(10, (v * 260) / pxPorFicha()));
+    irA(Math.round(final));
+  };
+  escena.addEventListener('pointerup', soltar);
+  escena.addEventListener('pointercancel', soltar);
+
+  let ruedaFin = 0;
+  escena.addEventListener('wheel', (ev) => {
+    if (abierta >= 0) return;
+    ev.preventDefault();
+    cancelAnimationFrame(anim);
+    const delta = Math.abs(ev.deltaX) > Math.abs(ev.deltaY) ? ev.deltaX : ev.deltaY;
+    pos = Math.max(0, Math.min(lista.length - 1, pos + delta / (pxPorFicha() * 1.6)));
+    colocar();
+    clearTimeout(ruedaFin);
+    ruedaFin = setTimeout(() => irA(Math.round(pos), 280), 90);
+  }, { passive: false });
+
+  /* ---------------- Ficha abierta ---------------- */
+  const detalleTengo = $('detalle-tengo');
+  const detalleBorrar = $('detalle-borrar');
+
+  function abrir(i, conTeclado) {
+    if (i < 0 || abierta >= 0) return;
+    cancelAnimationFrame(anim);
+    abierta = i;
+    const p = lista[i], f = fichas[i];
+    $('detalle-comun').textContent = p.comun || p.cientifico;
+    $('detalle-cientifico').textContent = p.comun ? p.cientifico : '';
+    $('detalle-dato').textContent = p.dato || '';
+    pintarTengo(p);
+    detalleBorrar.hidden = !p.nueva;
+    detalleBorrar.textContent = 'Borrar';
+    detalleBorrar.classList.remove('confirmar');
+    const c = $('detalle-credito');
+    c.replaceChildren();
+    if (p.credito) {
+      const a = document.createElement('a');
+      a.href = p.credito.fuente; a.target = '_blank'; a.rel = 'noopener';
+      a.textContent = 'Wikimedia Commons';
+      c.append(`Foto: ${p.credito.autor ? p.credito.autor + ' · ' : ''}${p.credito.licencia || 'licencia libre'} · `, a);
+    } else if (p.nueva) {
+      c.textContent = 'Añadida por ti';
+    }
+
+    pista.classList.add('animando');
+    f.classList.add('elegida');
+    f.style.visibility = '';
+    f.style.zIndex = '3000';
+    colocarAbierta();
+    document.body.classList.add('abierto');
+    $('detalle').setAttribute('aria-hidden', 'false');
+    if (conTeclado) setTimeout(() => $('cerrar').focus({ preventScroll: true }), 50);
+  }
+
+  // La ficha abierta, de frente y grande en la mitad izquierda.
+  function colocarAbierta() {
+    const f = fichas[abierta];
+    if (!f) return;
+    const grande = Math.min(alto * 0.74, ancho * 0.42);
+    const x = ancho * 0.27 - ancho / 2;
+    const y = -alto * 0.02;
+    f.style.transform = `translate3d(${x}px,${y}px,0) rotateY(0deg) scale(${grande / lado})`;
+    $('detalle').style.setProperty('--texto-izq', Math.round(ancho * 0.27 + grande / 2 + Math.max(32, ancho * 0.05)) + 'px');
+    f.style.setProperty('--sombra', '0');
+  }
+
+  function cerrar() {
+    if (abierta < 0) return;
+    const f = fichas[abierta];
+    const necesitaFiltrar = modo !== 'todas' && ((modo === 'tengo') !== laTengo(lista[abierta]));
+    abierta = -1;
+    document.body.classList.remove('abierto');
+    $('detalle').setAttribute('aria-hidden', 'true');
+    colocar();
+    setTimeout(() => {
+      f.classList.remove('elegida');
+      pista.classList.remove('animando');
+      if (necesitaFiltrar) construir(true);
+    }, 640);
+  }
+
+  function pintarTengo(p) {
+    const si = laTengo(p);
+    detalleTengo.setAttribute('aria-pressed', String(si));
+    detalleTengo.querySelector('span').textContent = si ? 'La tengo' : 'Me falta';
+  }
+
+  detalleTengo.addEventListener('click', () => {
+    const p = lista[abierta];
+    if (!p) return;
+    const si = !laTengo(p);
+    if (p.nueva) { p.tengo = si; guardarNueva(p); } else { marcas[p.id] = si; guardarMarcas(); }
+    pintarTengo(p);
+    const base = todas();
+    cuenta.textContent = `${base.filter(laTengo).length} de ${base.length} recogidas`;
+  });
+
+  detalleBorrar.addEventListener('click', async () => {
+    const p = lista[abierta];
+    if (!p || !p.nueva) return;
+    if (!detalleBorrar.classList.contains('confirmar')) {
+      detalleBorrar.classList.add('confirmar');
+      detalleBorrar.textContent = '¿Borrar? Toca otra vez';
+      return;
+    }
+    await borrarNueva(p.id);
+    nuevas = nuevas.filter((n) => n.id !== p.id);
+    abierta = -1;
+    document.body.classList.remove('abierto');
+    pista.classList.remove('animando');
+    construir(false);
+  });
+
+  $('cerrar').addEventListener('click', cerrar);
+  $('detalle').addEventListener('click', (ev) => {
+    if (ev.target === ev.currentTarget) cerrar();
+  });
+
+  /* ---------------- Filtro ---------------- */
+  const marca = filtro.querySelector('.segmentos-marca');
+  function moverMarca() {
+    const b = filtro.querySelector('[aria-checked="true"]');
+    marca.style.width = b.offsetWidth + 'px';
+    marca.style.transform = `translateX(${b.offsetLeft - 2}px)`;
+  }
+  filtro.addEventListener('click', (ev) => {
+    const b = ev.target.closest('button');
+    if (!b || b.dataset.filtro === modo) return;
+    filtro.querySelectorAll('button').forEach((x) => x.setAttribute('aria-checked', String(x === b)));
+    modo = b.dataset.filtro;
+    moverMarca();
+    pista.animate([{ opacity: 0 }, { opacity: 1 }], { duration: reducir.matches ? 1 : 380, easing: 'ease-out' });
+    construir(false);
+  });
+
+  /* ---------------- Menú ---------------- */
+  const botonMenu = $('boton-menu'), menuLista = $('menu-lista');
+  const menu = (abrirlo) => {
+    menuLista.hidden = !abrirlo;
+    botonMenu.setAttribute('aria-expanded', String(abrirlo));
+  };
+  botonMenu.addEventListener('click', (ev) => { ev.stopPropagation(); menu(menuLista.hidden); });
+  document.addEventListener('pointerdown', (ev) => {
+    if (!menuLista.hidden && !ev.target.closest('.menu')) menu(false);
+  });
+
+  /* ---------------- Añadir planta ---------------- */
+  const hoja = $('hoja'), form = $('formulario');
+  const fotoArchivo = $('foto-archivo'), fotoVista = $('foto-vista'), fotoAviso = $('foto-aviso');
+  const campos = { comun: $('campo-comun'), cientifico: $('campo-cientifico'), dato: $('campo-dato'), tengo: $('campo-tengo') };
+  const errorHoja = $('hoja-error');
+  let fotoNueva = null;
+
+  function abrirHoja() {
+    menu(false);
+    form.reset();
+    fotoNueva = null;
+    fotoVista.hidden = true; fotoVista.removeAttribute('src');
+    fotoAviso.hidden = false;
+    errorHoja.textContent = '';
+    hoja.classList.add('visible');
+    hoja.setAttribute('aria-hidden', 'false');
+  }
+  function cerrarHoja() {
+    hoja.classList.remove('visible');
+    hoja.setAttribute('aria-hidden', 'true');
+    document.activeElement && document.activeElement.blur();
+  }
+  $('menu-anadir').addEventListener('click', abrirHoja);
+  $('hoja-cancelar').addEventListener('click', cerrarHoja);
+  hoja.addEventListener('click', (ev) => { if (ev.target === hoja) cerrarHoja(); });
+
+  // Reduce la foto a 900 px como mucho para que quepan muchas en el móvil.
+  function prepararFoto(archivo) {
+    return new Promise((ok, mal) => {
+      const url = URL.createObjectURL(archivo);
+      const img = new Image();
+      img.onload = () => {
+        const max = 900, k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+        const c = document.createElement('canvas');
+        c.width = Math.round(img.naturalWidth * k);
+        c.height = Math.round(img.naturalHeight * k);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        ok(c.toDataURL('image/jpeg', 0.84));
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); mal(new Error('foto')); };
+      img.src = url;
+    });
+  }
+  fotoArchivo.addEventListener('change', async () => {
+    const a = fotoArchivo.files && fotoArchivo.files[0];
+    if (!a) return;
+    try {
+      fotoNueva = await prepararFoto(a);
+      fotoVista.src = fotoNueva;
+      fotoVista.hidden = false;
+      fotoAviso.hidden = true;
+      errorHoja.textContent = '';
+    } catch (e) {
+      errorHoja.textContent = 'No se ha podido abrir esa foto. Prueba con otra.';
+    }
+  });
+
+  form.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const comun = campos.comun.value.trim(), cientifico = campos.cientifico.value.trim();
+    if (!comun && !cientifico) {
+      errorHoja.textContent = 'Escribe al menos el nombre común o el científico.';
+      campos.comun.focus();
+      return;
+    }
+    const p = {
+      id: 'n-' + Date.now().toString(36),
+      comun, cientifico,
+      dato: campos.dato.value.trim(),
+      tengo: campos.tengo.checked,
+      foto: fotoNueva,
+      nueva: true,
+      creada: Date.now()
+    };
+    try {
+      await guardarNueva(p);
+    } catch (e) {
+      errorHoja.textContent = 'No se ha podido guardar en el móvil. Puede que esté lleno.';
+      return;
+    }
+    nuevas.push(p);
+    cerrarHoja();
+    if (modo !== 'todas') filtro.querySelector('[data-filtro="todas"]').click();
+    construir(false);
+    const i = lista.indexOf(p);
+    setTimeout(() => { irA(i, 700); setTimeout(() => abrir(i), 720); }, 150);
+  });
+
+  /* ---------------- Teclado ---------------- */
+  addEventListener('keydown', (ev) => {
+    if (hoja.classList.contains('visible')) { if (ev.key === 'Escape') cerrarHoja(); return; }
+    if (ev.key === 'Escape') { if (!menuLista.hidden) menu(false); else cerrar(); return; }
+    if (abierta >= 0) return;
+    if (ev.key === 'ArrowRight') irA(Math.round(pos) + 1, 380);
+    else if (ev.key === 'ArrowLeft') irA(Math.round(pos) - 1, 380);
+    else if (ev.key === 'Enter' && ev.target === document.body) abrir(Math.round(pos), true);
+  });
+
+  addEventListener('resize', () => {
+    medir();
+    moverMarca();
+    colocarAbierta();
+    colocar();
+  });
+
+  /* ---------------- Arranque ---------------- */
+  medir();
+  construir(false);
+  requestAnimationFrame(moverMarca);
+  leerNuevas().then((n) => {
+    nuevas = n.map((p) => Object.assign(p, { nueva: true }));
+    if (nuevas.length && abierta < 0) construir(true);
+    // Solo para capturas: ?i=<posición>  ?abrir=<posición>  ?hoja=1
+    const q = new URLSearchParams(location.search);
+    if (q.has('i')) { pos = +q.get('i') || 0; colocar(); }
+    if (q.has('abrir')) { document.body.classList.add('captura'); abrir(+q.get('abrir') || 0); }
+    if (q.has('hoja')) { document.body.classList.add('captura'); abrirHoja(); }
+  });
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+})();
