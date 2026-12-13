@@ -114,11 +114,11 @@
     destino = Math.max(0, Math.min(lista.length - 1, destino));
     const desde = pos, dist = destino - desde;
     if (!dist) return;
-    const dur = reducir.matches ? 1 : (duracion || Math.min(900, 260 + Math.abs(dist) * 70));
+    const dur = reducir.matches ? 1 : (duracion || Math.min(1400, 480 + Math.abs(dist) * 120));
     const t0 = performance.now();
     const paso_ = (ahora) => {
       const k = Math.min(1, (ahora - t0) / dur);
-      const e = 1 - Math.pow(1 - k, 4);
+      const e = 1 - Math.pow(1 - k, 3);
       pos = desde + dist * e;
       colocar();
       if (k < 1) anim = requestAnimationFrame(paso_);
@@ -127,7 +127,7 @@
   }
 
   let toque = null;
-  const pxPorFicha = () => paso * 1.3;
+  const pxPorFicha = () => paso * 2.6;   // recorrido del dedo por ficha
 
   escena.addEventListener('pointerdown', (ev) => {
     if (abierta >= 0 || ev.button > 0) return;
@@ -161,7 +161,7 @@
     }
     const [ta, xa] = t.muestras[0], [tb, xb] = t.muestras[t.muestras.length - 1];
     const v = tb > ta ? Math.max(-3, Math.min(3, (xb - xa) / (tb - ta))) : 0;   // px/ms, con tope
-    const final = pos - Math.max(-10, Math.min(10, (v * 260) / pxPorFicha()));
+    const final = pos - Math.max(-6, Math.min(6, (v * 220) / pxPorFicha()));
     irA(Math.round(final));
   };
   escena.addEventListener('pointerup', soltar);
@@ -173,10 +173,10 @@
     ev.preventDefault();
     cancelAnimationFrame(anim);
     const delta = Math.abs(ev.deltaX) > Math.abs(ev.deltaY) ? ev.deltaX : ev.deltaY;
-    pos = Math.max(0, Math.min(lista.length - 1, pos + delta / (pxPorFicha() * 1.6)));
+    pos = Math.max(0, Math.min(lista.length - 1, pos + delta / (pxPorFicha() * 1.2)));
     colocar();
     clearTimeout(ruedaFin);
-    ruedaFin = setTimeout(() => irA(Math.round(pos), 280), 90);
+    ruedaFin = setTimeout(() => irA(Math.round(pos), 520), 120);
   }, { passive: false });
 
   /* ---------------- Ficha abierta ---------------- */
@@ -402,8 +402,8 @@
     if (hoja.classList.contains('visible')) { if (ev.key === 'Escape') cerrarHoja(); return; }
     if (ev.key === 'Escape') { if (!menuLista.hidden) menu(false); else cerrar(); return; }
     if (abierta >= 0) return;
-    if (ev.key === 'ArrowRight') irA(Math.round(pos) + 1, 380);
-    else if (ev.key === 'ArrowLeft') irA(Math.round(pos) - 1, 380);
+    if (ev.key === 'ArrowRight') irA(Math.round(pos) + 1, 620);
+    else if (ev.key === 'ArrowLeft') irA(Math.round(pos) - 1, 620);
     else if (ev.key === 'Enter' && ev.target === document.body) abrir(Math.round(pos), true);
   });
 
