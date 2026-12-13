@@ -37,23 +37,28 @@
   let lista = [];
   let fichas = [];
   let pos = 0;               // posición continua: índice de la ficha que queda en el centro
-  let lado = 200, hueco = 90, paso = 26, ancho = 0, alto = 0;
+  let lado = 200, hueco = 90, paso = 26, ancho = 0, alto = 0, fondo = 60, perspectiva = 1100;
+  const FONDO = 0.32;        // cuánto se aleja hacia el fondo cada ficha (en lados de ficha)
   const ANGULO = 55;         // giro de las fichas de los lados
   const CANTO = 86;          // giro de la ficha que está justo en el centro (casi de canto)
   const TRANSICION = 1.8;    // en cuántas posiciones se reparte el cambio de la ficha del centro
-  const VISIBLES = 3;        // fichas pintadas a cada lado (se ven 5: la 3.ª entra y sale por el borde)
-  const CAIDA = 0.045;       // ruleta: cuánto bajan las fichas de los lados (en lados de ficha)
-  const INCLINA = 3;         // ruleta: grados que se inclina cada ficha según se aleja del centro
+  const VISIBLES = 5;        // fichas pintadas a cada lado (se ven 9: la 5.ª entra y sale por el borde)
+  const CAIDA = 0.02;        // ruleta: cuánto bajan las fichas de los lados (en lados de ficha)
+  const INCLINA = 2.5;        // ruleta: grados que se inclina cada ficha según se aleja del centro
   let abierta = -1;
 
   function medir() {
     ancho = innerWidth; alto = innerHeight;
-    lado = Math.round(Math.min(alto * 0.54, ancho * 0.30));
-    hueco = lado * 0.30;      // hueco a cada lado de la ficha del centro
-    // 5 a la vista: las de las posiciones ±2 quedan cerca de los bordes.
-    paso = Math.max(lado * 0.3, (ancho * 0.36 - hueco) / 2);
+    lado = Math.round(Math.min(alto * 0.5, ancho * 0.27));
+    hueco = lado * 0.22;      // hueco a cada lado de la ficha del centro
+    fondo = lado * FONDO;
+    perspectiva = Math.round(Math.max(1100, ancho * 1.6));
+    // 9 a la vista: las de las posiciones ±4 quedan cerca de los bordes (contando lo que
+    // encoge la perspectiva al ir hacia el fondo).
+    const encoge = perspectiva / (perspectiva + 4 * fondo);
+    paso = Math.max(lado * 0.2, ((ancho * 0.41) / encoge - hueco) / 4);
     pista.style.setProperty('--lado', lado + 'px');
-    escena.style.perspective = Math.round(Math.max(1100, ancho * 1.6)) + 'px';
+    escena.style.perspective = perspectiva + 'px';
   }
 
   function crearFicha(p) {
@@ -104,14 +109,14 @@
       const x = d * paso + s * hueco * g;
       // Los de la izquierda enseñan su cara derecha y los de la derecha la izquierda.
       const giro = -s * (ANGULO + (CANTO - ANGULO) * (1 - g));
-      const z = -(1 - g) * lado * 0.10 - Math.min(ad, 4) * lado * 0.22;   // las de los lados, más al fondo
+      const z = -(1 - g) * lado * 0.10 - Math.min(ad, 6) * fondo;   // las de los lados, más al fondo
       const y = ad * ad * lado * CAIDA;               // ruleta: el centro, más alto
       const inclina = d * INCLINA;
       f.style.transform = `translate3d(${x.toFixed(2)}px,${y.toFixed(2)}px,${z.toFixed(2)}px) rotateZ(${inclina.toFixed(2)}deg) rotateY(${giro.toFixed(2)}deg)`;
       f.style.zIndex = String(1000 - Math.round(ad * 10));
       f.style.setProperty('--sombra', (0.05 + (1 - g) * 0.10 + Math.min(ad, 12) * 0.012).toFixed(3));
-      // Las que pasan de la 2.ª posición se desvanecen hacia el borde.
-      f.style.setProperty('--vis', Math.max(0, Math.min(1, (2.9 - ad) / 0.6)).toFixed(3));
+      // Las que pasan de la 4.ª posición se desvanecen hacia el borde.
+      f.style.setProperty('--vis', Math.max(0, Math.min(1, (4.9 - ad) / 0.6)).toFixed(3));
     }
   }
 
