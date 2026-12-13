@@ -38,17 +38,20 @@
   let fichas = [];
   let pos = 0;               // posición continua: índice de la ficha que queda en el centro
   let lado = 200, hueco = 90, paso = 26, ancho = 0, alto = 0;
-  const ANGULO = 62;         // giro de las fichas de los lados
+  const ANGULO = 55;         // giro de las fichas de los lados
   const CANTO = 86;          // giro de la ficha que está justo en el centro (casi de canto)
   const TRANSICION = 1.8;    // en cuántas posiciones se reparte el cambio de la ficha del centro
-  const VISIBLES = 16;       // fichas pintadas a cada lado
+  const VISIBLES = 3;        // fichas pintadas a cada lado (se ven 5: la 3.ª entra y sale por el borde)
+  const CAIDA = 0.045;       // ruleta: cuánto bajan las fichas de los lados (en lados de ficha)
+  const INCLINA = 3;         // ruleta: grados que se inclina cada ficha según se aleja del centro
   let abierta = -1;
 
   function medir() {
     ancho = innerWidth; alto = innerHeight;
-    lado = Math.round(Math.min(alto * 0.56, ancho * 0.30));
-    hueco = lado * 0.34;      // hueco a cada lado de la ficha del centro
-    paso = lado * 0.2;        // separación entre fichas apiladas
+    lado = Math.round(Math.min(alto * 0.54, ancho * 0.30));
+    hueco = lado * 0.30;      // hueco a cada lado de la ficha del centro
+    // 5 a la vista: las de las posiciones ±2 quedan cerca de los bordes.
+    paso = Math.max(lado * 0.3, (ancho * 0.36 - hueco) / 2);
     pista.style.setProperty('--lado', lado + 'px');
     escena.style.perspective = Math.round(Math.max(1100, ancho * 1.6)) + 'px';
   }
@@ -99,11 +102,16 @@
       const t = Math.min(ad / TRANSICION, 1);
       const g = t * t * (3 - 2 * t);
       const x = d * paso + s * hueco * g;
-      const giro = s * (ANGULO + (CANTO - ANGULO) * (1 - g));
-      const z = -(1 - g) * lado * 0.10 - Math.min(ad, 12) * 3;
-      f.style.transform = `translate3d(${x.toFixed(2)}px,0,${z.toFixed(2)}px) rotateY(${giro.toFixed(2)}deg)`;
+      // Los de la izquierda enseñan su cara derecha y los de la derecha la izquierda.
+      const giro = -s * (ANGULO + (CANTO - ANGULO) * (1 - g));
+      const z = -(1 - g) * lado * 0.10 - Math.min(ad, 4) * lado * 0.22;   // las de los lados, más al fondo
+      const y = ad * ad * lado * CAIDA;               // ruleta: el centro, más alto
+      const inclina = d * INCLINA;
+      f.style.transform = `translate3d(${x.toFixed(2)}px,${y.toFixed(2)}px,${z.toFixed(2)}px) rotateZ(${inclina.toFixed(2)}deg) rotateY(${giro.toFixed(2)}deg)`;
       f.style.zIndex = String(1000 - Math.round(ad * 10));
       f.style.setProperty('--sombra', (0.05 + (1 - g) * 0.10 + Math.min(ad, 12) * 0.012).toFixed(3));
+      // Las que pasan de la 2.ª posición se desvanecen hacia el borde.
+      f.style.setProperty('--vis', Math.max(0, Math.min(1, (2.9 - ad) / 0.6)).toFixed(3));
     }
   }
 
@@ -127,7 +135,7 @@
   }
 
   let toque = null;
-  const pxPorFicha = () => paso * 2.6;   // recorrido del dedo por ficha
+  const pxPorFicha = () => paso * 1.2;   // recorrido del dedo por ficha
 
   escena.addEventListener('pointerdown', (ev) => {
     if (abierta >= 0 || ev.button > 0) return;
@@ -226,6 +234,7 @@
     f.style.transform = `translate3d(${x}px,${y}px,0) rotateY(0deg) scale(${grande / lado})`;
     $('detalle').style.setProperty('--texto-izq', Math.round(ancho * 0.27 + grande / 2 + Math.max(32, ancho * 0.05)) + 'px');
     f.style.setProperty('--sombra', '0');
+    f.style.setProperty('--vis', '1');
   }
 
   function cerrar() {
@@ -419,6 +428,7 @@
   construir(false);
   const q0 = new URLSearchParams(location.search);
   if (q0.has('i')) { pos = +q0.get('i') || 0; colocar(); }
+  if (q0.has('abrir')) { document.body.classList.add('captura'); abrir(+q0.get('abrir') || 0); }
   requestAnimationFrame(moverMarca);
   leerNuevas().then((n) => {
     nuevas = n.map((p) => Object.assign(p, { nueva: true }));
@@ -426,7 +436,7 @@
     // Solo para capturas: ?i=<posición>  ?abrir=<posición>  ?hoja=1
     const q = new URLSearchParams(location.search);
     if (q.has('i')) { pos = +q.get('i') || 0; colocar(); }
-    if (q.has('abrir')) { document.body.classList.add('captura'); abrir(+q.get('abrir') || 0); }
+    if (q.has('abrir') && abierta < 0) { document.body.classList.add('captura'); abrir(+q.get('abrir') || 0); }
     if (q.has('hoja')) { document.body.classList.add('captura'); abrirHoja(); }
   });
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
