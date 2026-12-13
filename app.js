@@ -38,15 +38,15 @@
   let fichas = [];
   let pos = 0;               // posición continua: índice de la ficha que queda en el centro
   let lado = 200, hueco = 90, paso = 26, ancho = 0, alto = 0;
-  const ANGULO = 64;         // giro de las fichas apiladas
-  const VISIBLES = 16;       // fichas pintadas a cada lado
+  const ANGULO = 20;         // giro de las fichas de los lados
+  const VISIBLES = 8;        // fichas pintadas a cada lado
   let abierta = -1;
 
   function medir() {
     ancho = innerWidth; alto = innerHeight;
-    lado = Math.round(Math.min(alto * 0.56, ancho * 0.30));
-    hueco = lado * 0.36;
-    paso = lado * 0.135;
+    lado = Math.round(Math.min(alto * 0.48, ancho * 0.22));
+    hueco = lado * 0.06;      // cuánto se hunde cada ficha hacia el fondo
+    paso = lado * 1.1;        // separación entre fichas (deja un hueco entre ellas)
     pista.style.setProperty('--lado', lado + 'px');
     escena.style.perspective = Math.round(Math.max(1100, ancho * 1.6)) + 'px';
   }
@@ -92,17 +92,15 @@
       if (ad > VISIBLES) { f.style.visibility = 'hidden'; continue; }
       f.style.visibility = '';
       const s = Math.sign(d) || 1;
+      // Casi rectas: la del centro de frente y las demás con un giro pequeño que entra poco a poco.
       const t = Math.min(ad, 1);
-      const e = 1 - (1 - t) * (1 - t);
-      const u = Math.max(0, ad - 1);
-      // Las primeras fichas junto al centro se abren más; las del fondo se apilan apretadas.
-      const x = s * (hueco * e + paso * (u + 2.2 * (1 - Math.exp(-u / 1.4))));
-      const angulo = ANGULO - 14 * Math.exp(-u / 1.6);
-      const giro = s * (angulo + (1 - e) * (88 - angulo));
-      const z = -u * 4 - (1 - e) * 30;
+      const e = t * t * (3 - 2 * t);
+      const x = d * paso;
+      const giro = s * ANGULO * e;
+      const z = -Math.min(ad, 4) * hueco;
       f.style.transform = `translate3d(${x.toFixed(2)}px,0,${z.toFixed(2)}px) rotateY(${giro.toFixed(2)}deg)`;
       f.style.zIndex = String(1000 - Math.round(ad * 10));
-      f.style.setProperty('--sombra', (0.06 + (1 - e) * 0.12 + Math.min(ad, 12) * 0.012).toFixed(3));
+      f.style.setProperty('--sombra', (e * 0.05 + Math.min(ad, 6) * 0.015).toFixed(3));
     }
   }
 
@@ -126,7 +124,7 @@
   }
 
   let toque = null;
-  const pxPorFicha = () => paso * 1.5;
+  const pxPorFicha = () => paso * 0.9;
 
   escena.addEventListener('pointerdown', (ev) => {
     if (abierta >= 0 || ev.button > 0) return;
