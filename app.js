@@ -17,9 +17,20 @@
   const guardarMarcas = () => localStorage.setItem(CLAVE_TENGO, JSON.stringify(marcas));
 
   // Plantas añadidas desde la web: IndexedDB (aguanta fotos; localStorage se queda corto).
+  // Cambios a las plantas de la lista (dato y comentario) y fotos propias.
+  const CLAVE_CAMBIOS = 'herbario.cambios';
+  let cambios = {};
+  try { cambios = JSON.parse(localStorage.getItem(CLAVE_CAMBIOS)) || {}; } catch (e) { cambios = {}; }
+  const guardarCambios = () => localStorage.setItem(CLAVE_CAMBIOS, JSON.stringify(cambios));
+  let fotosPropias = {};
+
   const bd = new Promise((ok, mal) => {
-    const pet = indexedDB.open('herbario', 1);
-    pet.onupgradeneeded = () => pet.result.createObjectStore('nuevas', { keyPath: 'id' });
+    const pet = indexedDB.open('herbario', 2);
+    pet.onupgradeneeded = () => {
+      const b = pet.result;
+      if (!b.objectStoreNames.contains('nuevas')) b.createObjectStore('nuevas', { keyPath: 'id' });
+      if (!b.objectStoreNames.contains('fotos')) b.createObjectStore('fotos', { keyPath: 'id' });
+    };
     pet.onsuccess = () => ok(pet.result);
     pet.onerror = () => mal(pet.error);
   });
@@ -28,6 +39,14 @@
   const leerNuevas = () => almacen('readonly').then((s) => promesa(s.getAll())).catch(() => []);
   const guardarNueva = (p) => almacen('readwrite').then((s) => promesa(s.put(p)));
   const borrarNueva = (id) => almacen('readwrite').then((s) => promesa(s.delete(id)));
+  const fotos = (modo) => bd.then((b) => b.transaction('fotos', modo).objectStore('fotos'));
+  const leerFotos = () => fotos('readonly').then((s) => promesa(s.getAll())).catch(() => []);
+  const guardarFoto = (id, foto) => fotos('readwrite').then((s) => promesa(s.put({ id, foto })));
+  const borrarFoto = (id) => fotos('readwrite').then((s) => promesa(s.delete(id)));
+
+  const datoDe = (p) => (!p.nueva && cambios[p.id] && 'dato' in cambios[p.id] ? cambios[p.id].dato : p.dato || '');
+  const comentarioDe = (p) => (p.nueva ? p.comentario : cambios[p.id] && cambios[p.id].comentario) || '';
+  const fotoDe = (p) => (!p.nueva && fotosPropias[p.id]) || p.foto;
 
   let nuevas = [];
   const todas = () => [...nuevas.slice().sort((a, b) => b.creada - a.creada), ...PLANTAS];
@@ -66,9 +85,16 @@
   function crearFicha(p) {
     const f = document.createElement('div');
     f.className = 'ficha';
-    if (p.foto) {
+    pintarFicha(f, p);
+    return f;
+  }
+  function pintarFicha(f, p) {
+    f.replaceChildren();
+    f.classList.remove('sin-foto');
+    const foto = fotoDe(p);
+    if (foto) {
       const img = document.createElement('img');
-      img.src = p.foto;
+      img.src = foto;
       img.alt = p.comun || p.cientifico;
       img.decoding = 'async';
       img.draggable = false;
@@ -78,7 +104,6 @@
       f.innerHTML = '<span></span>';
       f.firstChild.textContent = p.comun || p.cientifico;
     }
-    return f;
   }
 
   function construir(mantener) {
@@ -213,6 +238,83 @@
   /* ---------------- Ficha abierta ---------------- */
   const detalleTengo = $('detalle-tengo');
   const detalleBorrar = $('detalle-borrar');
+  const detalleDato = $('detalle-dato'), detalleComentario = $('detalle-comentario');
+  const detalleFoto = $('detalle-foto');
+
+  function ajustarAlto(t) {
+    t.style.height = 'auto';
+    t.style.height = t.scrollHeight + 'px';
+  }
+
+  function pintarCredito(p) {
+    const c = $('detalle-credito');
+    c.replaceChildren();
+    if (!p.nueva && fotosPropias[p.id]) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = 'Volver a la original';
+      b.addEventListener('click', async () => {
+        delete fotosPropias[p.id];
+        try { await borrarFoto(p.id); } catch (e) { /* se queda solo en memoria */ }
+        pintarFicha(fichas[abierta], p);
+        pintarCredito(p);
+      });
+      c.append('Foto tuya · ', b);
+    } else if (p.credito && !p.nueva) {
+      const a = document.createElement('a');
+      a.href = p.credito.fuente; a.target = '_blank'; a.rel = 'noopener';
+      a.textContent = 'Wikimedia Commons';
+      c.append(`Foto: ${p.credito.autor ? p.credito.autor + ' · ' : ''}${p.credito.licencia || 'licencia libre'} · `, a);
+    } else if (p.nueva) {
+      c.textContent = 'Añadida por ti';
+    }
+  }
+
+  // Dato y comentario: se guardan solos mientras se escribe.
+  let guardarEn = 0;
+  function guardarTextos() {
+    clearTimeout(guardarEn);
+    const p = lista[abierta];
+    if (!p) return;
+    const dato = detalleDato.value.trim(), comentario = detalleComentario.value.trim();
+    if (p.nueva) {
+      if (p.dato === dato && (p.comentario || '') === comentario) return;
+      p.dato = dato; p.comentario = comentario;
+      guardarNueva(p).catch(() => {});
+    } else {
+      const c = cambios[p.id] || {};
+      if (dato === (p.dato || '')) delete c.dato; else c.dato = dato;
+      if (comentario) c.comentario = comentario; else delete c.comentario;
+      if (Object.keys(c).length) cambios[p.id] = c; else delete cambios[p.id];
+      guardarCambios();
+    }
+  }
+  [detalleDato, detalleComentario].forEach((t) => {
+    t.addEventListener('input', () => {
+      ajustarAlto(t);
+      clearTimeout(guardarEn);
+      guardarEn = setTimeout(guardarTextos, 400);
+    });
+    t.addEventListener('blur', guardarTextos);
+  });
+
+  detalleFoto.addEventListener('change', async () => {
+    const a = detalleFoto.files && detalleFoto.files[0];
+    detalleFoto.value = '';
+    const p = lista[abierta];
+    if (!a || !p) return;
+    let foto;
+    try { foto = await prepararFoto(a); } catch (e) { return; }
+    if (p.nueva) {
+      p.foto = foto;
+      guardarNueva(p).catch(() => {});
+    } else {
+      fotosPropias[p.id] = foto;
+      guardarFoto(p.id, foto).catch(() => {});
+    }
+    pintarFicha(fichas[abierta], p);
+    pintarCredito(p);
+  });
 
   function abrir(i, conTeclado) {
     if (i < 0 || abierta >= 0) return;
@@ -221,21 +323,14 @@
     const p = lista[i], f = fichas[i];
     $('detalle-comun').textContent = p.comun || p.cientifico;
     $('detalle-cientifico').textContent = p.comun ? p.cientifico : '';
-    $('detalle-dato').textContent = p.dato || '';
+    detalleDato.value = datoDe(p);
+    detalleComentario.value = comentarioDe(p);
+    requestAnimationFrame(() => { ajustarAlto(detalleDato); ajustarAlto(detalleComentario); });
     pintarTengo(p);
     detalleBorrar.hidden = !p.nueva;
     detalleBorrar.textContent = 'Borrar';
     detalleBorrar.classList.remove('confirmar');
-    const c = $('detalle-credito');
-    c.replaceChildren();
-    if (p.credito) {
-      const a = document.createElement('a');
-      a.href = p.credito.fuente; a.target = '_blank'; a.rel = 'noopener';
-      a.textContent = 'Wikimedia Commons';
-      c.append(`Foto: ${p.credito.autor ? p.credito.autor + ' · ' : ''}${p.credito.licencia || 'licencia libre'} · `, a);
-    } else if (p.nueva) {
-      c.textContent = 'Añadida por ti';
-    }
+    pintarCredito(p);
 
     pista.classList.add('animando');
     f.classList.add('elegida');
@@ -262,6 +357,8 @@
 
   function cerrar() {
     if (abierta < 0) return;
+    guardarTextos();
+    if (document.activeElement && document.activeElement.closest('.detalle')) document.activeElement.blur();
     const f = fichas[abierta];
     const necesitaFiltrar = modo !== 'todas' && ((modo === 'tengo') !== laTengo(lista[abierta]));
     abierta = -1;
@@ -453,9 +550,14 @@
   if (q0.has('i')) { pos = +q0.get('i') || 0; colocar(); }
   if (q0.has('abrir')) { document.body.classList.add('captura'); abrir(+q0.get('abrir') || 0); }
   requestAnimationFrame(moverMarca);
-  leerNuevas().then((n) => {
+  Promise.all([leerNuevas(), leerFotos()]).then(([n, fs]) => {
     nuevas = n.map((p) => Object.assign(p, { nueva: true }));
-    if (nuevas.length && abierta < 0) construir(true);
+    fs.forEach((x) => { fotosPropias[x.id] = x.foto; });
+    if ((nuevas.length || fs.length) && abierta < 0) construir(true);
+    else if (fs.length) {   // ya había una ficha abierta: solo se cambian las fotos
+      fichas.forEach((f, i) => { if (fotosPropias[lista[i].id]) pintarFicha(f, lista[i]); });
+      pintarCredito(lista[abierta]);
+    }
     // Solo para capturas: ?i=<posición>  ?abrir=<posición>  ?hoja=1
     const q = new URLSearchParams(location.search);
     if (q.has('i')) { pos = +q.get('i') || 0; colocar(); }

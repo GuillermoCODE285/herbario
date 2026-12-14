@@ -58,12 +58,18 @@
     <div class="detalle-texto">
       <h2 id="detalle-comun"></h2>
       <p class="cientifico" id="detalle-cientifico"></p>
-      <p class="dato" id="detalle-dato"></p>
+      <textarea class="editable dato" id="detalle-dato" rows="1" placeholder="Escribe un dato sobre ella" aria-label="Dato curioso" spellcheck="true"></textarea>
+      <textarea class="editable comentario" id="detalle-comentario" rows="1" placeholder="Añadir un comentario" aria-label="Tu comentario" spellcheck="true"></textarea>
       <div class="detalle-acciones">
         <button type="button" class="pastilla" id="detalle-tengo" aria-pressed="false">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12.5l4 4 8-9"/></svg>
           <span>La tengo</span>
         </button>
+        <label class="pastilla pastilla-suave pastilla-foto">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2l1.5-2h6l1.5 2h2A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z"/><circle cx="12" cy="12.5" r="3.2"/></svg>
+          <span>Cambiar foto</span>
+          <input type="file" id="detalle-foto" accept="image/*">
+        </label>
         <button type="button" class="pastilla pastilla-suave" id="detalle-borrar" hidden>Borrar</button>
       </div>
       <p class="credito" id="detalle-credito"></p>

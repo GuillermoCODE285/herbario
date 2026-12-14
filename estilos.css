@@ -247,6 +247,10 @@ body.abierto .ficha:not(.elegida) { opacity: 0; pointer-events: none; }
   left: var(--texto-izq, 52%);
   right: var(--borde-der);
   max-width: 400px;
+  max-height: calc(100% - 2 * max(16px, env(safe-area-inset-top)));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
   transform: translate(24px, -50%);
   opacity: 0;
   transition: opacity .45s var(--curva), transform .55s var(--curva);
@@ -269,16 +273,36 @@ body.abierto .detalle-texto { opacity: 1; transform: translate(0, -50%); transit
   font-style: italic;
   color: var(--texto-2);
 }
-.detalle .dato {
-  margin: 16px 0 0;
-  font-size: 15px;
-  line-height: 1.45;
+/* Dato y comentario: se escriben encima, sin bordes, sobre un gris muy suave */
+.detalle .editable {
+  display: block;
+  box-sizing: border-box;
+  width: calc(100% + 20px);
+  max-width: calc(44ch + 20px);
+  margin: 14px 0 0 -10px;
+  padding: 7px 10px;
+  font: inherit;
+  font-size: 16px;          /* 16 px: el iPhone no amplía la página al escribir */
+  line-height: 1.42;
   color: var(--texto);
-  max-width: 42ch;
+  background: transparent;
+  border: 0;
+  border-radius: 12px;
+  resize: none;
+  overflow: hidden;
   text-wrap: pretty;
-  -webkit-user-select: text;
-  user-select: text;
+  transition: background .2s, box-shadow .2s;
 }
+.detalle .editable::placeholder { color: var(--texto-3); }
+.detalle .editable:hover { background: var(--gris); }
+.detalle .editable:focus { outline: none; background: #FFFFFF; box-shadow: 0 0 0 1.5px var(--gris-3), 0 2px 8px rgba(0, 0, 0, .06); }
+.detalle .comentario { margin: 10px 0 0; width: 100%; max-width: 44ch; background: var(--gris); font-size: 16px; }
+.detalle .comentario:placeholder-shown { color: var(--texto-2); }
+.pastilla-foto { cursor: pointer; padding: 0 14px 0 12px; }
+.pastilla-foto svg { opacity: .6; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; }
+.pastilla-foto input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.pastilla-foto:focus-within { box-shadow: 0 0 0 2px var(--gris-3); }
+.credito button { font: inherit; color: inherit; text-decoration: underline; text-underline-offset: 2px; padding: 0; }
 .detalle-acciones { display: flex; gap: 8px; margin-top: 18px; }
 
 .pastilla {

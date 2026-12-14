@@ -1,5 +1,5 @@
 // Guarda la web en el móvil para que funcione en el campo sin cobertura.
-const VERSION = 'herbario-8';
+const VERSION = 'herbario-9';
 
 self.addEventListener('install', (ev) => {
   ev.waitUntil(
