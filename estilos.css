@@ -465,3 +465,28 @@ body.captura *, body.captura *::after { transition: none !important; animation: 
   background: #FFFFFF;
   box-shadow: 0 0 0 1.5px var(--gris-3), 0 2px 8px rgba(0, 0, 0, .06);
 }
+
+/* Nombre bajo la ficha que pasa por el centro */
+.rotulo {
+  position: absolute;
+  left: 50%;
+  width: min(60vw, 520px);
+  text-align: center;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, 6px);
+}
+.rotulo-comun {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--texto);
+}
+.rotulo-cientifico {
+  margin: 2px 0 0;
+  font-size: 14px;
+  font-style: italic;
+  color: var(--texto-2);
+}
+body.abierto .rotulo { visibility: hidden; }

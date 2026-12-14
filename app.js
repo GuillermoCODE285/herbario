@@ -4,6 +4,7 @@
   const $ = (id) => document.getElementById(id);
   const escena = $('escena');
   const pista = $('pista');
+  const rotulo = $('rotulo'), rotuloComun = $('rotulo-comun'), rotuloCientifico = $('rotulo-cientifico');
   const vacio = $('vacio');
   const cuenta = $('cuenta');
   const filtro = $('filtro');
@@ -59,6 +60,7 @@
     paso = Math.max(lado * 0.2, ((ancho * 0.41) / encoge - hueco) / 4.5);
     pista.style.setProperty('--lado', lado + 'px');
     escena.style.perspective = perspectiva + 'px';
+    rotulo.style.top = Math.round(alto * 0.49 + lado / 2 + Math.max(14, alto * 0.035)) + 'px';
   }
 
   function crearFicha(p) {
@@ -117,6 +119,23 @@
       // Las que pasan de la 4.ª posición se desvanecen hacia el borde.
       f.style.setProperty('--vis', Math.max(0, Math.min(1, (5.0 - ad) / 0.5)).toFixed(3));
     }
+    pintarRotulo();
+  }
+
+  /* Nombre bajo la ficha que pasa por el centro */
+  let rotuloDe = null;
+  function pintarRotulo() {
+    const i = Math.round(pos);
+    const p = lista[i];
+    const ad = Math.abs(i - pos);
+    const v = p && abierta < 0 ? Math.max(0, Math.min(1, (0.3 - ad) / 0.18)) : 0;
+    if (p && p !== rotuloDe) {
+      rotuloDe = p;
+      rotuloComun.textContent = p.comun || p.cientifico || '';
+      rotuloCientifico.textContent = p.comun ? (p.cientifico || '') : '';
+    }
+    rotulo.style.opacity = v.toFixed(3);
+    rotulo.style.transform = `translate(-50%, ${((1 - v) * 6).toFixed(1)}px)`;
   }
 
   /* Movimiento: arrastre con inercia y parada en una ficha */
