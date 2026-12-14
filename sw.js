@@ -1,5 +1,5 @@
 // Guarda la web en el móvil para que funcione en el campo sin cobertura.
-const VERSION = 'herbario-9';
+const VERSION = 'herbario-10';
 
 self.addEventListener('install', (ev) => {
   ev.waitUntil(
@@ -21,7 +21,8 @@ self.addEventListener('activate', (ev) => {
 self.addEventListener('fetch', (ev) => {
   if (ev.request.method !== 'GET' || new URL(ev.request.url).origin !== location.origin) return;
   ev.respondWith(
-    fetch(ev.request)
+    // Sin la caché HTTP del navegador: así un cambio en la web llega al momento.
+    fetch(ev.request, new URL(ev.request.url).pathname.includes('/fotos/') ? {} : { cache: 'no-cache' })
       .then((r) => {
         if (r.ok) { const copia = r.clone(); caches.open(VERSION).then((c) => c.put(ev.request, copia)); }
         return r;
