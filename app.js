@@ -66,10 +66,12 @@
   const CAIDA = 0.02;        // ruleta: cuánto bajan las fichas de los lados (en lados de ficha)
   const INCLINA = 2.5;        // ruleta: grados que se inclina cada ficha según se aleja del centro
   let abierta = -1;
+  let vertical = false;      // móvil en vertical: fichas más grandes y la ficha abierta arriba
 
   function medir() {
     ancho = innerWidth; alto = innerHeight;
-    lado = Math.round(Math.min(alto * 0.5, ancho * 0.27));
+    vertical = alto >= ancho;
+    lado = Math.round(vertical ? Math.min(ancho * 0.46, alto * 0.3) : Math.min(alto * 0.5, ancho * 0.27));
     hueco = lado * 0.22;      // hueco a cada lado de la ficha del centro
     fondo = lado * FONDO;
     perspectiva = Math.round(Math.max(1100, ancho * 1.6));
@@ -346,11 +348,21 @@
   function colocarAbierta() {
     const f = fichas[abierta];
     if (!f) return;
-    const grande = Math.min(alto * 0.74, ancho * 0.42);
-    const x = ancho * 0.27 - ancho / 2;
-    const y = -alto * 0.02;
-    f.style.transform = `translate3d(${x}px,${y}px,0) rotateY(0deg) scale(${grande / lado})`;
-    $('detalle').style.setProperty('--texto-izq', Math.round(ancho * 0.27 + grande / 2 + Math.max(32, ancho * 0.05)) + 'px');
+    const det = $('detalle');
+    if (vertical) {
+      // En vertical: la ficha arriba, centrada, y el texto debajo.
+      const arriba = (parseFloat(getComputedStyle(det.querySelector('.cerrar')).top) || 12) + 52;
+      const grande = Math.min(ancho * 0.78, alto * 0.42);
+      const y = arriba + grande / 2 - alto * 0.49;
+      f.style.transform = `translate3d(0px,${y}px,0) rotateY(0deg) scale(${grande / lado})`;
+      det.style.setProperty('--texto-arriba', Math.round(arriba + grande + 22) + 'px');
+    } else {
+      const grande = Math.min(alto * 0.74, ancho * 0.42);
+      const x = ancho * 0.27 - ancho / 2;
+      const y = -alto * 0.02;
+      f.style.transform = `translate3d(${x}px,${y}px,0) rotateY(0deg) scale(${grande / lado})`;
+      det.style.setProperty('--texto-izq', Math.round(ancho * 0.27 + grande / 2 + Math.max(32, ancho * 0.05)) + 'px');
+    }
     f.style.setProperty('--sombra', '0');
     f.style.setProperty('--vis', '1');
   }
