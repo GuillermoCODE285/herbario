@@ -57,8 +57,9 @@
   let lista = [];
   let fichas = [];
   let pos = 0;               // posición continua: índice de la ficha que queda en el centro
-  let lado = 200, hueco = 90, paso = 26, ancho = 0, alto = 0, fondo = 60, perspectiva = 1100, angulo = 55;
+  let lado = 200, hueco = 90, paso = 26, ancho = 0, alto = 0, fondo = 60, perspectiva = 1100, angulo = 55, aplanar = 0;
   const cantos = new WeakMap();   // ficha -> [canto izquierdo, canto derecho]
+  const fichaDeCanto = new WeakMap();
   const FONDO = 0.32;        // cuánto se aleja hacia el fondo cada ficha (en lados de ficha)
   const ANGULO = 55;         // giro de las fichas de los lados
   const PARADA = 0;          // en reposo queda una ficha de frente en el centro (pedido el 15/12/2026)
@@ -69,6 +70,13 @@
   const ANGULO_JUNTAS = 87;  // juntas del todo, las de los lados casi de canto: una estantería, solo se ve el lateral
   const GROSOR = 0.05;       // grosor de la ficha (en lados de ficha): el canto que se ve al girar
   // Al juntar no se amontonan: giran hacia el canto y el paso se acorta. Al separar, giran menos.
+  // Pasado el umbral en que la del centro tapa a sus vecinas, también se aplana: 0 = de frente,
+  // 1 = de canto como las demás (solo se ve su lomo).
+  function aplanadoCentro() {
+    if (porLado <= 4.5) return 0;
+    const k = Math.max(0, Math.min(1, ((porLado - 4.5) / (JUNTAR[1] - 4.5) - 0.3) / 0.5));
+    return k * k * (3 - 2 * k);
+  }
   function anguloActual() {
     if (porLado <= 4.5) return ANGULO - 15 * (4.5 - porLado) / (4.5 - JUNTAR[0]);
     return ANGULO + (ANGULO_JUNTAS - ANGULO) * Math.sqrt((porLado - 4.5) / (JUNTAR[1] - 4.5));
@@ -91,6 +99,7 @@
     const encoge = perspectiva / (perspectiva + 4.5 * fondo);
     paso = Math.max(lado * 0.08, ((ancho * 0.41) / encoge - hueco) / porLado);
     angulo = anguloActual();
+    aplanar = aplanadoCentro();
     pista.style.setProperty('--lado', lado + 'px');
     pista.style.setProperty('--grosor', Math.max(3, lado * GROSOR) + 'px');
     escena.style.perspective = perspectiva + 'px';
@@ -101,7 +110,7 @@
     const f = document.createElement('div');
     f.className = 'ficha';
     // Los dos cantos (izquierdo y derecho): piezas aparte que siguen a su ficha; se ve el que mira a la cámara.
-    cantos.set(f, ['izq', 'der'].map((l) => { const e = document.createElement('div'); e.className = 'canto canto-' + l; e.setAttribute('aria-hidden', 'true'); return e; }));
+    cantos.set(f, ['izq', 'der'].map((l) => { const e = document.createElement('div'); e.className = 'canto canto-' + l; e.setAttribute('aria-hidden', 'true'); fichaDeCanto.set(e, f); return e; }));
     pintarFicha(f, p);
     return f;
   }
@@ -152,8 +161,9 @@
       const u = ad * 4.5 / porLado;   // distancia en posiciones de serie: la forma de ruleta no cambia con el zoom
       // La ficha que cruza el centro gira de un lado al otro pasando de frente (nunca de canto).
       const t = Math.min(ad / GIRO, 1);
-      const g = t * t * (3 - 2 * t);
-      const x = d * paso + s * hueco * g;
+      const g0 = t * t * (3 - 2 * t);
+      const g = g0 + (1 - g0) * aplanar;   // muy juntas, también la del centro se pone de canto
+      const x = d * paso + s * hueco * (1 - aplanar) * g0;
       // Los de la izquierda enseñan su cara derecha y los de la derecha la izquierda.
       const giro = -s * angulo * g;
       const z = -(1 - g) * lado * 0.10 - Math.min(u, 6) * fondo;   // las de los lados, más al fondo
@@ -267,7 +277,8 @@
     if (!t.movido) {
       if (ev.type === 'pointercancel') return;
       const el = document.elementFromPoint(ev.clientX, ev.clientY);
-      const f = el && el.closest('.ficha');
+      const c = el && el.closest('.canto');   // de canto se toca su lomo
+      const f = c ? fichaDeCanto.get(c) : el && el.closest('.ficha');
       if (f) abrir(fichas.indexOf(f));
       return;
     }

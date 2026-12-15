@@ -223,12 +223,12 @@ body.abierto .barra { opacity: 0; transform: translateY(-8px); pointer-events: n
   background-repeat: no-repeat;
   backface-visibility: hidden;
   opacity: var(--vis, 1);
-  pointer-events: none;
+  cursor: pointer;
 }
 .canto-izq { background-position: 0 0; }
 .canto-der { background-position: 100% 0; }
 .canto::after { content: ""; position: absolute; inset: 0; background: #0A0F0A; opacity: .28; }
-body.abierto .canto { opacity: 0; }
+body.abierto .canto { opacity: 0; pointer-events: none; }
 .pista.animando .canto { transition: transform .62s var(--curva), opacity .4s var(--curva); }
 .pista.animando .ficha { transition: transform .62s var(--curva), opacity .4s var(--curva); }
 .pista.animando .ficha::after { transition: opacity .62s var(--curva); }
