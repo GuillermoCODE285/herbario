@@ -57,13 +57,23 @@
   let lista = [];
   let fichas = [];
   let pos = 0;               // posición continua: índice de la ficha que queda en el centro
-  let lado = 200, hueco = 90, paso = 26, ancho = 0, alto = 0, fondo = 60, perspectiva = 1100;
+  let lado = 200, hueco = 90, paso = 26, ancho = 0, alto = 0, fondo = 60, perspectiva = 1100, angulo = 55;
+  const cantos = new WeakMap();   // ficha -> [canto izquierdo, canto derecho]
   const FONDO = 0.32;        // cuánto se aleja hacia el fondo cada ficha (en lados de ficha)
   const ANGULO = 55;         // giro de las fichas de los lados
   const PARADA = 0;          // en reposo queda una ficha de frente en el centro (pedido el 15/12/2026)
   const GIRO = 0.5;          // la que cruza el centro gira en media posición, pasando de frente (nunca de canto)
   const encaje = (p) => Math.round(p - PARADA) + PARADA;   // posición de parada más cercana
-  const VISIBLES = 6;        // fichas pintadas a cada lado (se ven 4 enteras a cada lado y la 5.ª entrando)
+  let porLado = 4.5;         // posiciones a cada lado (4 enteras y la 5.ª entrando); la rueda o el pellizco lo cambian
+  const JUNTAR = [2.5, 12];  // de más separadas a más juntas (pedido el 15/12/2026)
+  const ANGULO_JUNTAS = 87;  // juntas del todo, las de los lados casi de canto: una estantería, solo se ve el lateral
+  const GROSOR = 0.05;       // grosor de la ficha (en lados de ficha): el canto que se ve al girar
+  // Al juntar no se amontonan: giran hacia el canto y el paso se acorta. Al separar, giran menos.
+  function anguloActual() {
+    if (porLado <= 4.5) return ANGULO - 15 * (4.5 - porLado) / (4.5 - JUNTAR[0]);
+    return ANGULO + (ANGULO_JUNTAS - ANGULO) * Math.sqrt((porLado - 4.5) / (JUNTAR[1] - 4.5));
+  }
+  const visibles = () => Math.ceil(porLado + 1.5);   // fichas pintadas a cada lado
   const CAIDA = 0.02;        // ruleta: cuánto bajan las fichas de los lados (en lados de ficha)
   const INCLINA = 2.5;        // ruleta: grados que se inclina cada ficha según se aleja del centro
   let abierta = -1;
@@ -79,8 +89,10 @@
     // 9 a la vista: las de las posiciones ±4 quedan cerca de los bordes (contando lo que
     // encoge la perspectiva al ir hacia el fondo).
     const encoge = perspectiva / (perspectiva + 4.5 * fondo);
-    paso = Math.max(lado * 0.2, ((ancho * 0.41) / encoge - hueco) / 4.5);
+    paso = Math.max(lado * 0.08, ((ancho * 0.41) / encoge - hueco) / porLado);
+    angulo = anguloActual();
     pista.style.setProperty('--lado', lado + 'px');
+    pista.style.setProperty('--grosor', Math.max(3, lado * GROSOR) + 'px');
     escena.style.perspective = perspectiva + 'px';
     rotulo.style.top = Math.round(alto * 0.49 + lado / 2 + Math.max(14, alto * 0.035)) + 'px';
   }
@@ -88,6 +100,8 @@
   function crearFicha(p) {
     const f = document.createElement('div');
     f.className = 'ficha';
+    // Los dos cantos (izquierdo y derecho): piezas aparte que siguen a su ficha; se ve el que mira a la cámara.
+    cantos.set(f, ['izq', 'der'].map((l) => { const e = document.createElement('div'); e.className = 'canto canto-' + l; e.setAttribute('aria-hidden', 'true'); return e; }));
     pintarFicha(f, p);
     return f;
   }
@@ -107,6 +121,8 @@
       f.innerHTML = '<span></span>';
       f.firstChild.textContent = p.comun || p.cientifico;
     }
+    const c = cantos.get(f);
+    if (c) for (const e of c) e.style.backgroundImage = foto ? `url("${String(foto).replace(/"/g, '%22')}")` : '';
   }
 
   function construir(mantener) {
@@ -114,7 +130,7 @@
     const base = todas();
     lista = base.filter((p) => modo === 'todas' || (modo === 'tengo') === laTengo(p));
     pista.replaceChildren();
-    fichas = lista.map((p) => { const f = crearFicha(p); pista.append(f); return f; });
+    fichas = lista.map((p) => { const f = crearFicha(p); pista.append(...cantos.get(f), f); return f; });
     const i = mantener && antes ? lista.indexOf(antes) : -1;
     pos = i >= 0 ? i - PARADA : Math.floor((lista.length - 1) / 2) + PARADA;
     vacio.hidden = lista.length > 0;
@@ -128,24 +144,33 @@
     for (let i = 0; i < fichas.length; i++) {
       const f = fichas[i];
       if (i === abierta) continue;
+      const c = cantos.get(f);
       const d = i - pos, ad = Math.abs(d);
-      if (ad > VISIBLES) { f.style.visibility = 'hidden'; continue; }
-      f.style.visibility = '';
+      if (ad > visibles()) { f.style.visibility = c[0].style.visibility = c[1].style.visibility = 'hidden'; continue; }
+      f.style.visibility = c[0].style.visibility = c[1].style.visibility = '';
       const s = Math.sign(d) || 1;
+      const u = ad * 4.5 / porLado;   // distancia en posiciones de serie: la forma de ruleta no cambia con el zoom
       // La ficha que cruza el centro gira de un lado al otro pasando de frente (nunca de canto).
       const t = Math.min(ad / GIRO, 1);
       const g = t * t * (3 - 2 * t);
       const x = d * paso + s * hueco * g;
       // Los de la izquierda enseñan su cara derecha y los de la derecha la izquierda.
-      const giro = -s * ANGULO * g;
-      const z = -(1 - g) * lado * 0.10 - Math.min(ad, 6) * fondo;   // las de los lados, más al fondo
-      const y = ad * ad * lado * CAIDA;               // ruleta: el centro, más alto
-      const inclina = d * INCLINA;
-      f.style.transform = `translate3d(${x.toFixed(2)}px,${y.toFixed(2)}px,${z.toFixed(2)}px) rotateZ(${inclina.toFixed(2)}deg) rotateY(${giro.toFixed(2)}deg)`;
+      const giro = -s * angulo * g;
+      const z = -(1 - g) * lado * 0.10 - Math.min(u, 6) * fondo;   // las de los lados, más al fondo
+      const y = u * u * lado * CAIDA;                 // ruleta: el centro, más alto
+      const inclina = s * u * INCLINA;
+      const base = `translate3d(${x.toFixed(2)}px,${y.toFixed(2)}px,${z.toFixed(2)}px) rotateZ(${inclina.toFixed(2)}deg) rotateY(${giro.toFixed(2)}deg)`;
+      f.style.transform = base;
       f.style.zIndex = String(1000 - Math.round(ad * 10));
-      f.style.setProperty('--sombra', (0.05 + Math.min(ad, 12) * 0.012).toFixed(3));
-      // Las que pasan de la 4.ª posición se desvanecen hacia el borde.
-      f.style.setProperty('--vis', Math.max(0, Math.min(1, (5.0 - ad) / 0.5)).toFixed(3));
+      f.style.setProperty('--sombra', (0.05 + Math.min(u, 12) * 0.012).toFixed(3));
+      // Las que pasan de la última posición se desvanecen hacia el borde.
+      const vis = Math.max(0, Math.min(1, (porLado + 0.5 - ad) / 0.5)).toFixed(3);
+      f.style.setProperty('--vis', vis);
+      // Cantos: pegados al borde de la ficha y girados 90°, hacia fuera.
+      const m = (lado / 2).toFixed(2);
+      c[0].style.transform = base + ` translateX(${-m}px) rotateY(-90deg)`;
+      c[1].style.transform = base + ` translateX(${m}px) rotateY(90deg)`;
+      for (const e of c) e.style.setProperty('--vis', vis);
     }
     pintarRotulo();
   }
@@ -188,13 +213,37 @@
   let toque = null;
   const pxPorFicha = () => paso * 1.2;   // recorrido del dedo por ficha
 
+  // Pellizco (dos dedos): junta o separa las fichas. Mientras dura no se arrastra; al acabar, el dedo que
+  // queda no hace nada hasta que se levantan todos.
+  const dedos = new Map();
+  let pinza = null, sinArrastre = false;
+  const distancia = () => { const [a, b] = [...dedos.values()]; return Math.hypot(a.x - b.x, a.y - b.y) || 1; };
+  function juntar(n) {
+    n = Math.max(JUNTAR[0], Math.min(JUNTAR[1], n));
+    if (Math.abs(n - porLado) < 0.001) return;
+    porLado = n;
+    medir();
+    colocar();
+  }
+
   escena.addEventListener('pointerdown', (ev) => {
     if (abierta >= 0 || ev.button > 0) return;
+    dedos.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    escena.setPointerCapture(ev.pointerId);
+    if (dedos.size === 2) {
+      if (toque && toque.movido) irA(encaje(pos), 420);
+      toque = null; sinArrastre = true;
+      escena.classList.remove('arrastrando');
+      pinza = { d0: distancia(), p0: porLado };
+      return;
+    }
+    if (dedos.size > 1 || sinArrastre) return;
     cancelAnimationFrame(anim);
     toque = { x: ev.clientX, y: ev.clientY, pos0: pos, movido: false, muestras: [[ev.timeStamp, ev.clientX]], id: ev.pointerId };
-    escena.setPointerCapture(ev.pointerId);
   });
   escena.addEventListener('pointermove', (ev) => {
+    if (dedos.has(ev.pointerId)) dedos.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    if (pinza && dedos.size >= 2) { juntar(pinza.p0 * pinza.d0 / distancia()); return; }   // separar los dedos = menos fichas
     if (!toque || ev.pointerId !== toque.id) return;
     const dx = ev.clientX - toque.x;
     if (!toque.movido && Math.abs(dx) < 6) return;
@@ -209,10 +258,14 @@
     if (toque.muestras.length > 6) toque.muestras.shift();
   });
   const soltar = (ev) => {
+    dedos.delete(ev.pointerId);
+    if (dedos.size < 2) pinza = null;
+    if (!dedos.size) sinArrastre = false;
     if (!toque || ev.pointerId !== toque.id) return;
     escena.classList.remove('arrastrando');
     const t = toque; toque = null;
     if (!t.movido) {
+      if (ev.type === 'pointercancel') return;
       const el = document.elementFromPoint(ev.clientX, ev.clientY);
       const f = el && el.closest('.ficha');
       if (f) abrir(fichas.indexOf(f));
@@ -226,13 +279,18 @@
   escena.addEventListener('pointerup', soltar);
   escena.addEventListener('pointercancel', soltar);
 
+  // Rueda del ratón = juntar (hacia abajo / alejar, más fichas) o separar (hacia arriba / acercar, menos).
+  // El pellizco del panel táctil llega como Ctrl + rueda y hace lo mismo. El deslizamiento lateral del panel
+  // táctil sigue pasando fichas.
   let ruedaFin = 0;
   escena.addEventListener('wheel', (ev) => {
     if (abierta >= 0) return;
     ev.preventDefault();
+    const px = ev.deltaMode === 1 ? 33 : ev.deltaMode === 2 ? 400 : 1;
+    const dx = ev.deltaX * px, dy = ev.deltaY * px;
+    if (ev.ctrlKey || Math.abs(dy) >= Math.abs(dx)) { juntar(porLado * Math.exp(dy * (ev.ctrlKey ? 0.01 : 0.0015))); return; }
     cancelAnimationFrame(anim);
-    const delta = Math.abs(ev.deltaX) > Math.abs(ev.deltaY) ? ev.deltaX : ev.deltaY;
-    pos = Math.max(-PARADA, Math.min(lista.length - 1 + PARADA, pos + delta / (pxPorFicha() * 1.2)));
+    pos = Math.max(-PARADA, Math.min(lista.length - 1 + PARADA, pos + dx / (pxPorFicha() * 1.2)));
     colocar();
     clearTimeout(ruedaFin);
     ruedaFin = setTimeout(() => irA(encaje(pos), 520), 120);

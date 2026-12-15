@@ -210,6 +210,26 @@ body.abierto .barra { opacity: 0; transform: translateY(-8px); pointer-events: n
   opacity: var(--sombra, 0);
   pointer-events: none;
 }
+/* Canto de la ficha (su grosor): se ve cuando gira mucho, al juntarlas, como el lomo de un libro en una estantería.
+   Lleva el borde de su propia foto, algo más oscuro. */
+.canto {
+  position: absolute;
+  width: var(--grosor, 10px);
+  height: var(--lado);
+  left: calc(var(--grosor, 10px) / -2);
+  top: calc(var(--lado) / -2);
+  background-color: #DDE2DA;
+  background-size: var(--lado) 100%;
+  background-repeat: no-repeat;
+  backface-visibility: hidden;
+  opacity: var(--vis, 1);
+  pointer-events: none;
+}
+.canto-izq { background-position: 0 0; }
+.canto-der { background-position: 100% 0; }
+.canto::after { content: ""; position: absolute; inset: 0; background: #0A0F0A; opacity: .28; }
+body.abierto .canto { opacity: 0; }
+.pista.animando .canto { transition: transform .62s var(--curva), opacity .4s var(--curva); }
 .pista.animando .ficha { transition: transform .62s var(--curva), opacity .4s var(--curva); }
 .pista.animando .ficha::after { transition: opacity .62s var(--curva); }
 body.abierto .ficha:not(.elegida) { opacity: 0; pointer-events: none; }
