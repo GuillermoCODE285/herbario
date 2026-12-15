@@ -60,7 +60,8 @@
   let lado = 200, hueco = 90, paso = 26, ancho = 0, alto = 0, fondo = 60, perspectiva = 1100;
   const FONDO = 0.32;        // cuánto se aleja hacia el fondo cada ficha (en lados de ficha)
   const ANGULO = 55;         // giro de las fichas de los lados
-  const PARADA = 0.5;        // se para entre dos fichas: en el centro queda un hueco, sin ficha
+  const PARADA = 0;          // en reposo queda una ficha de frente en el centro (pedido el 15/12/2026)
+  const GIRO = 0.5;          // la que cruza el centro gira en media posición, pasando de frente (nunca de canto)
   const encaje = (p) => Math.round(p - PARADA) + PARADA;   // posición de parada más cercana
   const VISIBLES = 6;        // fichas pintadas a cada lado (se ven 4 enteras a cada lado y la 5.ª entrando)
   const CAIDA = 0.02;        // ruleta: cuánto bajan las fichas de los lados (en lados de ficha)
@@ -132,7 +133,7 @@
       f.style.visibility = '';
       const s = Math.sign(d) || 1;
       // La ficha que cruza el centro gira de un lado al otro pasando de frente (nunca de canto).
-      const t = Math.min(ad / PARADA, 1);
+      const t = Math.min(ad / GIRO, 1);
       const g = t * t * (3 - 2 * t);
       const x = d * paso + s * hueco * g;
       // Los de la izquierda enseñan su cara derecha y los de la derecha la izquierda.
