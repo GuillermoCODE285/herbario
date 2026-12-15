@@ -211,23 +211,23 @@ body.abierto .barra { opacity: 0; transform: translateY(-8px); pointer-events: n
   pointer-events: none;
 }
 /* Canto de la ficha (su grosor): se ve cuando gira mucho, al juntarlas, como el lomo de un libro en una estantería.
-   Lleva el borde de su propia foto, algo más oscuro. */
+   Igual que la cara: el borde de su propia foto, el mismo fondo y la misma sombra (que no se note la unión). */
 .canto {
   position: absolute;
   width: var(--grosor, 10px);
-  height: var(--lado);
+  height: calc(var(--lado) - 8px);   /* la cara tiene esquinas de 4 px: el canto acaba donde empieza la curva */
   left: calc(var(--grosor, 10px) / -2);
-  top: calc(var(--lado) / -2);
-  background-color: #DDE2DA;
-  background-size: var(--lado) 100%;
+  top: calc(var(--lado) / -2 + 4px);
+  background-color: var(--gris);
+  background-size: var(--lado) var(--lado);
   background-repeat: no-repeat;
   backface-visibility: hidden;
   opacity: var(--vis, 1);
   cursor: pointer;
 }
-.canto-izq { background-position: 0 0; }
-.canto-der { background-position: 100% 0; }
-.canto::after { content: ""; position: absolute; inset: 0; background: #0A0F0A; opacity: .28; }
+.canto-izq { background-position: 0 -4px; }
+.canto-der { background-position: 100% -4px; }
+.canto::after { content: ""; position: absolute; inset: 0; background: #0A0F0A; opacity: var(--sombra, 0); }
 body.abierto .canto { opacity: 0; pointer-events: none; }
 .pista.animando .canto { transition: transform .62s var(--curva), opacity .4s var(--curva); }
 .pista.animando .ficha { transition: transform .62s var(--curva), opacity .4s var(--curva); }

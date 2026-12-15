@@ -57,7 +57,7 @@
   let lista = [];
   let fichas = [];
   let pos = 0;               // posición continua: índice de la ficha que queda en el centro
-  let lado = 200, hueco = 90, paso = 26, ancho = 0, alto = 0, fondo = 60, perspectiva = 1100, angulo = 55, aplanar = 0;
+  let lado = 200, hueco = 90, paso = 26, ancho = 0, alto = 0, fondo = 60, perspectiva = 1100, angulo = 55, aplanar = 0, juntado = 0;
   const cantos = new WeakMap();   // ficha -> [canto izquierdo, canto derecho]
   const fichaDeCanto = new WeakMap();
   const FONDO = 0.32;        // cuánto se aleja hacia el fondo cada ficha (en lados de ficha)
@@ -67,7 +67,6 @@
   const encaje = (p) => Math.round(p - PARADA) + PARADA;   // posición de parada más cercana
   let porLado = 4.5;         // posiciones a cada lado (4 enteras y la 5.ª entrando); la rueda o el pellizco lo cambian
   const JUNTAR = [2.5, 12];  // de más separadas a más juntas (pedido el 15/12/2026)
-  const ANGULO_JUNTAS = 87;  // juntas del todo, las de los lados casi de canto: una estantería, solo se ve el lateral
   const GROSOR = 0.05;       // grosor de la ficha (en lados de ficha): el canto que se ve al girar
   // Al juntar no se amontonan: giran hacia el canto y el paso se acorta. Al separar, giran menos.
   // Pasado el umbral en que la del centro tapa a sus vecinas, también se aplana: 0 = de frente,
@@ -77,10 +76,17 @@
     const k = Math.max(0, Math.min(1, ((porLado - 4.5) / (JUNTAR[1] - 4.5) - 0.3) / 0.5));
     return k * k * (3 - 2 * k);
   }
+  // juntado: 0 = como de serie, 1 = juntas del todo. Juntas del todo, cada ficha gira lo justo para que, vista
+  // desde la cámara, su cara quede de espaldas y solo se vea el canto (las de los extremos, algo más de 90°).
   function anguloActual() {
+    juntado = 0;
     if (porLado <= 4.5) return ANGULO - 15 * (4.5 - porLado) / (4.5 - JUNTAR[0]);
-    return ANGULO + (ANGULO_JUNTAS - ANGULO) * Math.sqrt((porLado - 4.5) / (JUNTAR[1] - 4.5));
+    juntado = Math.sqrt((porLado - 4.5) / (JUNTAR[1] - 4.5));
+    return ANGULO;
   }
+  const anguloDe = (x, z) => juntado
+    ? angulo + (90 + Math.atan(Math.abs(x) / (perspectiva - z)) * 180 / Math.PI + 2 - angulo) * juntado
+    : angulo;
   const visibles = () => Math.ceil(porLado + 1.5);   // fichas pintadas a cada lado
   const CAIDA = 0.02;        // ruleta: cuánto bajan las fichas de los lados (en lados de ficha)
   const INCLINA = 2.5;        // ruleta: grados que se inclina cada ficha según se aleja del centro
@@ -165,14 +171,15 @@
       const g = g0 + (1 - g0) * aplanar;   // muy juntas, también la del centro se pone de canto
       const x = d * paso + s * hueco * (1 - aplanar) * g0;
       // Los de la izquierda enseñan su cara derecha y los de la derecha la izquierda.
-      const giro = -s * angulo * g;
       const z = -(1 - g) * lado * 0.10 - Math.min(u, 6) * fondo;   // las de los lados, más al fondo
+      const giro = -s * anguloDe(x, z) * g;
       const y = u * u * lado * CAIDA;                 // ruleta: el centro, más alto
       const inclina = s * u * INCLINA;
       const base = `translate3d(${x.toFixed(2)}px,${y.toFixed(2)}px,${z.toFixed(2)}px) rotateZ(${inclina.toFixed(2)}deg) rotateY(${giro.toFixed(2)}deg)`;
       f.style.transform = base;
       f.style.zIndex = String(1000 - Math.round(ad * 10));
-      f.style.setProperty('--sombra', (0.05 + Math.min(u, 12) * 0.012).toFixed(3));
+      const sombra = (0.05 + Math.min(u, 12) * 0.012).toFixed(3);
+      f.style.setProperty('--sombra', sombra);
       // Las que pasan de la última posición se desvanecen hacia el borde.
       const vis = Math.max(0, Math.min(1, (porLado + 0.5 - ad) / 0.5)).toFixed(3);
       f.style.setProperty('--vis', vis);
@@ -180,7 +187,7 @@
       const m = (lado / 2).toFixed(2);
       c[0].style.transform = base + ` translateX(${-m}px) rotateY(-90deg)`;
       c[1].style.transform = base + ` translateX(${m}px) rotateY(90deg)`;
-      for (const e of c) e.style.setProperty('--vis', vis);
+      for (const e of c) { e.style.setProperty('--vis', vis); e.style.setProperty('--sombra', sombra); }
     }
     pintarRotulo();
   }
